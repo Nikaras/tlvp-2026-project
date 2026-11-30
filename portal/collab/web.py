@@ -2,18 +2,26 @@
 from __future__ import annotations
 
 import json
+import secrets
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass
 from queue import Empty
 from typing import Any
+from urllib.parse import urlencode
 
-from flask import Flask, Response, jsonify, request, session
+from flask import Flask, Response, jsonify, redirect, request, session, url_for
 from flask.typing import ResponseReturnValue
 
 from .categories import default_tree
 from .domain import AuthError, Conversation, Forbidden, NotFound, Post, User, ValidationError
 from .events import Inbox, LiveStreams, NotificationCenter
-from .identity import IdentityProvider
+from .identity import (
+    GitHubAdapter,
+    HttpGitHubClient,
+    HttpGitHubOAuthExchanger,
+    IdentityProvider,
+    OAuthTokenExchanger,
+)
 from .repositories import (
     ContactRepository,
     ConversationRepository,
@@ -84,11 +92,21 @@ def conversation_json(conversation: Conversation, viewer: int) -> dict[str, Any]
                          for m in conversation.messages]}
 
 
-def create_app(settings: Settings | None = None,
-               providers: Mapping[str, IdentityProvider] | None = None) -> Flask:
+def create_app(
+    settings: Settings | None = None,
+    providers: Mapping[str, IdentityProvider] | None = None,
+    github_exchanger: OAuthTokenExchanger | None = None,
+) -> Flask:
     """Application factory: κάθε κλήση φτιάχνει ανεξάρτητη εφαρμογή (χρήσιμο στα tests)."""
     settings = settings or get_settings()
-    s = build_services(settings, providers or {})
+    resolved_providers: dict[str, IdentityProvider] = dict(providers or {})
+    if settings.github_client_id and settings.github_client_secret:
+        resolved_providers.setdefault("github", GitHubAdapter(HttpGitHubClient()))
+        if github_exchanger is None:
+            github_exchanger = HttpGitHubOAuthExchanger(
+                settings.github_client_id, settings.github_client_secret
+            )
+    s = build_services(settings, resolved_providers)
     app = Flask(__name__)
     app.config.update(SECRET_KEY=settings.secret_key, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax")
@@ -128,6 +146,41 @@ def create_app(settings: Settings | None = None,
     @app.post("/login/<provider>")
     def login_external(provider: str) -> ResponseReturnValue:
         return signed_in(s.auth.login_external(provider, field("token")))
+
+    @app.get("/auth/github")
+    def github_oauth_start() -> ResponseReturnValue:
+        if not settings.github_client_id or github_exchanger is None:
+            raise NotFound("η σύνδεση με GitHub δεν έχει ρυθμιστεί")
+        state = secrets.token_urlsafe(24)
+        session["oauth_state"] = state
+        redirect_uri = url_for("github_oauth_callback", _external=True)
+        params = urlencode({
+            "client_id": settings.github_client_id,
+            "redirect_uri": redirect_uri,
+            "scope": "read:user user:email",
+            "state": state,
+        })
+        return redirect(f"https://github.com/login/oauth/authorize?{params}")
+
+    @app.get("/auth/github/callback")
+    def github_oauth_callback() -> ResponseReturnValue:
+        if github_exchanger is None:
+            raise NotFound("η σύνδεση με GitHub δεν έχει ρυθμιστεί")
+        expected_state = session.pop("oauth_state", None)
+        received_state = request.args.get("state", "")
+        code = request.args.get("code", "")
+        if not expected_state or not received_state or not secrets.compare_digest(
+            str(expected_state), received_state
+        ):
+            raise AuthError("μη έγκυρη κατάσταση OAuth (state mismatch)")
+        if not code:
+            raise AuthError("λείπει ο κωδικός εξουσιοδότησης από το GitHub")
+        redirect_uri = url_for("github_oauth_callback", _external=True)
+        access_token = github_exchanger.exchange(code, redirect_uri)
+        user = s.auth.login_external("github", access_token)
+        session.clear()
+        session["user_id"] = user.id
+        return redirect("/")
 
     @app.post("/logout")
     def logout() -> ResponseReturnValue:
