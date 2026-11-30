@@ -1,12 +1,19 @@
-"""LSP contract tests: InMemory και SQLite υλοποιήσεις περνούν τους ίδιους ελέγχους."""
+"""LSP contract tests: InMemory, SQLite και PostgreSQL περνούν τους ίδιους ελέγχους."""
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from app.domain import ConflictError, NotFound, Todo, TodoItem, User
+from app.postgres_repositories import (
+    PostgresTodoRepository,
+    PostgresTokenBlocklistRepository,
+    PostgresUserRepository,
+)
 from app.repositories import (
     InMemoryTodoRepository,
     InMemoryTokenBlocklistRepository,
@@ -20,10 +27,28 @@ from app.repositories import (
 )
 
 
-@pytest.fixture(params=["memory", "sqlite"])
+def _postgres_dsn() -> str:
+    dsn = os.environ.get("TEST_TODO_PG_URL", "")
+    if not dsn:
+        pytest.skip("ορίστε TEST_TODO_PG_URL για εκτέλεση contract tests σε PostgreSQL")
+    return dsn
+
+
+def _drop_tables(dsn: str, *tables: str) -> None:
+    with psycopg.connect(dsn) as conn:
+        for table in tables:
+            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+
+
+@pytest.fixture(params=["memory", "sqlite", "postgres"])
 def user_repo(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[UserRepository]:
     if request.param == "memory":
         yield InMemoryUserRepository()
+        return
+    if request.param == "postgres":
+        dsn = _postgres_dsn()
+        _drop_tables(dsn, "users")
+        yield PostgresUserRepository(dsn)
         return
     repo = SqliteUserRepository(str(tmp_path / "users.db"))
     try:
@@ -32,10 +57,15 @@ def user_repo(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[UserRe
         repo.close()
 
 
-@pytest.fixture(params=["memory", "sqlite"])
+@pytest.fixture(params=["memory", "sqlite", "postgres"])
 def todo_repo(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[TodoRepository]:
     if request.param == "memory":
         yield InMemoryTodoRepository()
+        return
+    if request.param == "postgres":
+        dsn = _postgres_dsn()
+        _drop_tables(dsn, "todo_items", "todos")
+        yield PostgresTodoRepository(dsn)
         return
     repo = SqliteTodoRepository(str(tmp_path / "todos.db"))
     try:
@@ -44,12 +74,17 @@ def todo_repo(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[TodoRe
         repo.close()
 
 
-@pytest.fixture(params=["memory", "sqlite"])
+@pytest.fixture(params=["memory", "sqlite", "postgres"])
 def blocklist_repo(
     request: pytest.FixtureRequest, tmp_path: Path
 ) -> Iterator[TokenBlocklistRepository]:
     if request.param == "memory":
         yield InMemoryTokenBlocklistRepository()
+        return
+    if request.param == "postgres":
+        dsn = _postgres_dsn()
+        _drop_tables(dsn, "revoked_tokens")
+        yield PostgresTokenBlocklistRepository(dsn)
         return
     repo = SqliteTokenBlocklistRepository(str(tmp_path / "tokens.db"))
     try:

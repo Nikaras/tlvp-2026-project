@@ -20,7 +20,7 @@ def get_settings() -> Settings:
         secret_key=os.environ.get(
             "TODO_SECRET", "dev-todo-secret-key-change-in-production-32bytes"
         ),
-        database=os.environ.get("TODO_DB", ""),
+        database=os.environ.get("TODO_DB") or os.environ.get("DATABASE_URL", ""),
         jwt_algorithm=os.environ.get("TODO_JWT_ALG", "HS256"),
         jwt_exp_minutes=int(os.environ.get("TODO_JWT_EXP_MINUTES", "60")),
     )

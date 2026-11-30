@@ -9,6 +9,12 @@ from fastapi.responses import JSONResponse
 
 from .dependencies import Services
 from .domain import AuthError, ConflictError, Forbidden, NotFound, ValidationError
+from .postgres_repositories import (
+    PostgresTodoRepository,
+    PostgresTokenBlocklistRepository,
+    PostgresUserRepository,
+    is_postgres_dsn,
+)
 from .repositories import (
     InMemoryTodoRepository,
     InMemoryTokenBlocklistRepository,
@@ -34,7 +40,11 @@ def build_services(settings: Settings) -> Services:
     blocklist: TokenBlocklistRepository
     closers: list[Callable[[], None]] = []
 
-    if settings.database:
+    if is_postgres_dsn(settings.database):
+        users = PostgresUserRepository(settings.database)
+        todos = PostgresTodoRepository(settings.database)
+        blocklist = PostgresTokenBlocklistRepository(settings.database)
+    elif settings.database:
         sql_users = SqliteUserRepository(settings.database)
         sql_todos = SqliteTodoRepository(settings.database)
         sql_blocklist = SqliteTokenBlocklistRepository(settings.database)

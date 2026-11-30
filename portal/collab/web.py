@@ -1,6 +1,16 @@
 """Το επίπεδο HTTP (Flask). Μεταφράζει αιτήματα σε κλήσεις υπηρεσιών και τίποτε άλλο."""
 from __future__ import annotations
 
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from .postgres_repositories import (
+    PostgresContactRepository,
+    PostgresConversationRepository,
+    PostgresPostRepository,
+    PostgresUserRepository,
+    is_postgres_dsn,
+)
+
 import json
 import secrets
 from collections.abc import Iterable, Iterator, Mapping
@@ -38,7 +48,8 @@ from .repositories import (
 )
 from .services import AuthService, ContactService, ConversationService, PostService
 from .settings import Settings, get_settings
-from .ui import register_ui, wants_html   # UI-HOOK 1
+from .ui import register_ui, wants_html
+# Claude: import settings   # UI-HOOK 1
 
 
 @dataclass(frozen=True)
@@ -57,7 +68,12 @@ def build_services(settings: Settings, providers: Mapping[str, IdentityProvider]
     post_repository: PostRepository
     contact_repository: ContactRepository
     conversation_repository: ConversationRepository
-    if settings.database:
+    if is_postgres_dsn(settings.database):
+        users = PostgresUserRepository(settings.database)
+        post_repository = PostgresPostRepository(settings.database)
+        contact_repository = PostgresContactRepository(settings.database)
+        conversation_repository = PostgresConversationRepository(settings.database)
+    elif settings.database:
         users = SqliteUserRepository(settings.database)
         post_repository = SqlitePostRepository(settings.database)
         contact_repository = SqliteContactRepository(settings.database)
@@ -112,6 +128,7 @@ def create_app(
             )
     s = build_services(settings, resolved_providers)
     app = Flask(__name__)
+    setattr(app, "wsgi_app", ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1))
     app.config.update(SECRET_KEY=settings.secret_key, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax")
     app.json.ensure_ascii = False            # type: ignore[attr-defined]  # ελληνικά στο JSON
