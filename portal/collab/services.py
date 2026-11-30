@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .categories import CategoryGroup, OutlineVisitor, PostCountVisitor
+from .categories import CategoryGroup, OutlineVisitor, PostCountVisitor, TreeJsonVisitor
 from .domain import (AuthError, Contact, Conversation, Forbidden, Message, NotFound, Post,
                      PrivateConversation, User, ValidationError)
 from .events import Notification, NotificationCenter
@@ -93,6 +94,11 @@ class PostService:
             branch.accept(visitor)
         return visitor.lines
 
+    def tree_json(self) -> list[dict[str, Any]]:
+        visitor = TreeJsonVisitor()
+        self._tree.accept(visitor)
+        return visitor.nodes
+
 
 class ContactService:
     def __init__(self, contacts: ContactRepository, users: UserRepository,
@@ -151,13 +157,15 @@ class ConversationService:
         self._contacts = contacts
         self._center = center
 
+    def private_between(self, a: int, b: int) -> Conversation | None:
+        return next((c for c in self._conversations.for_user(a) if c.is_between(a, b)), None)
+
     def contact_author(self, user_id: int, post_id: int, text: str) -> Conversation:
         """Πρώτο μήνυμα προς τον συντάκτη ενός post. Μία ιδιωτική συνομιλία ανά ζεύγος."""
         author_id = self._posts.get(post_id).author_id
         if author_id == user_id:
             raise ValidationError("το post είναι δικό σου")
-        conversation = next((c for c in self._conversations.for_user(user_id)
-                             if c.is_between(user_id, author_id)), None)
+        conversation = self.private_between(user_id, author_id)
         if conversation is None:
             conversation = PrivateConversation(self._conversations.next_id(), user_id, author_id)
             self._conversations.save(conversation)
@@ -179,6 +187,10 @@ class ConversationService:
         conversation.mark_seen(user_id)
         self._conversations.save(conversation)
         return conversation
+
+    def peek(self, user_id: int, conversation_id: int) -> Conversation:
+        """Ανάκτηση συνομιλίας χωρίς σήμανση (π.χ. φόρτωση παλαιότερου ιστορικού)."""
+        return self._member(user_id, conversation_id)
 
     def for_user(self, user_id: int) -> list[Conversation]:
         return sorted(self._conversations.for_user(user_id),

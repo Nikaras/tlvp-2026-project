@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass
 from queue import Empty
 from typing import Any
@@ -81,8 +81,11 @@ def user_json(user: User) -> dict[str, Any]:
     return {"id": user.id, "name": user.name, "email": user.email}   # ποτέ το hash
 
 
-def post_json(post: Post) -> dict[str, Any]:
-    return {**asdict(post), "created_at": post.created_at.isoformat()}
+def post_json(post: Post, author_name: str = "") -> dict[str, Any]:
+    data = {**asdict(post), "created_at": post.created_at.isoformat()}
+    if author_name:
+        data["author_name"] = author_name
+    return data
 
 
 def conversation_json(conversation: Conversation, viewer: int) -> dict[str, Any]:
@@ -127,6 +130,15 @@ def create_app(
         session.clear()
         session["user_id"] = user.id
         return jsonify(user_json(user)), status
+
+    def user_name(user_id: int) -> str:
+        try:
+            return s.auth.user(user_id).name
+        except NotFound:
+            return f"Χρήστης {user_id}"
+
+    def names_map(user_ids: Iterable[int]) -> dict[int, str]:
+        return {uid: user_name(uid) for uid in set(user_ids)}
 
     # ---- Σφάλματα πεδίου -> κωδικοί HTTP, σε ένα σημείο ----
     for error, status in ((ValidationError, 422), (AuthError, 401), (Forbidden, 403),
@@ -194,7 +206,10 @@ def create_app(
     # ---- Posts και κατηγορίες ----
     @app.get("/")
     def home() -> ResponseReturnValue:
-        return jsonify({b: [post_json(p) for p in posts] for b, posts in s.posts.home().items()})
+        return jsonify({
+            b: [post_json(p, user_name(p.author_id)) for p in posts]
+            for b, posts in s.posts.home().items()
+        })
 
     @app.get("/categories")
     def categories() -> ResponseReturnValue:
@@ -208,16 +223,19 @@ def create_app(
     def search_posts() -> ResponseReturnValue:
         found = s.posts.search(request.args.get("category", ""), request.args.get("q", ""),
                                request.args.get("page", 1, type=int))
-        return jsonify([post_json(p) for p in found])
+        return jsonify([post_json(p, user_name(p.author_id)) for p in found])
 
     @app.post("/posts")
     def create_post() -> ResponseReturnValue:
         post = s.posts.create(me(), field("category"), field("title"), field("content"))
-        return jsonify(post_json(post)), 201, {"Location": f"/posts/{post.id}"}
+        return jsonify(post_json(post, user_name(post.author_id))), 201, {
+            "Location": f"/posts/{post.id}"
+        }
 
     @app.get("/posts/<int:post_id>")
     def show_post(post_id: int) -> ResponseReturnValue:
-        return jsonify(post_json(s.posts.get(post_id)))
+        post = s.posts.get(post_id)
+        return jsonify(post_json(post, user_name(post.author_id)))
 
     @app.post("/posts/<int:post_id>/contact")
     def contact_author(post_id: int) -> ResponseReturnValue:
@@ -288,5 +306,102 @@ def create_app(
                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
         response.call_on_close(lambda: s.streams.close(user_id, queue))
         return response
+
+# ---- Βοηθητικά endpoints για το Frontend UI ----
+    @app.get("/api/ui/categories")
+    def ui_categories() -> ResponseReturnValue:
+        return jsonify(s.posts.tree_json())
+
+    @app.get("/api/ui/posts/<int:post_id>")
+    def ui_show_post(post_id: int) -> ResponseReturnValue:
+        post = s.posts.get(post_id)
+        viewer = int(session["user_id"]) if "user_id" in session else None
+        existing = (
+            s.conversations.private_between(viewer, post.author_id)
+            if viewer is not None and viewer != post.author_id
+            else None
+        )
+        return jsonify({
+            **post_json(post, user_name(post.author_id)),
+            "is_mine": viewer == post.author_id,
+            "existing_conversation_id": existing.id if existing else None,
+        })
+
+    @app.get("/api/ui/state")
+    def ui_state() -> ResponseReturnValue:
+        uid = me()
+        current_user = s.auth.user(uid)
+        convs = s.conversations.for_user(uid)
+        contacts = s.contacts.for_user(uid)
+        all_ids: set[int] = {uid}
+        for c in convs:
+            all_ids.update(c.member_ids)
+        for ct in contacts:
+            all_ids.add(ct.other(uid))
+        names = names_map(all_ids)
+        return jsonify({
+            "me": user_json(current_user),
+            "conversations": [
+                {
+                    "id": c.id,
+                    "kind": c.kind,
+                    "title": c.display_title(uid, names),
+                    "other_user_id": c.other_member_id(uid),
+                    "members": [{"id": mid, "name": names[mid]} for mid in c.member_ids],
+                    "unseen": c.unseen_count(uid),
+                    "page_size": c.page_size,
+                }
+                for c in convs
+            ],
+            "unread_conversations": sum(1 for c in convs if c.unseen_count(uid) > 0),
+            "contacts": [
+                {
+                    "user_id": ct.other(uid),
+                    "name": names[ct.other(uid)],
+                    "accepted": ct.accepted,
+                    "requested_by_me": ct.user_id == uid,
+                }
+                for ct in contacts
+            ],
+            "pending_requests_count": sum(
+                1 for ct in contacts if not ct.accepted and ct.user_id != uid
+            ),
+        })
+
+    @app.get("/api/ui/conversations/<int:conversation_id>")
+    def ui_open_conversation(conversation_id: int) -> ResponseReturnValue:
+        uid = me()
+        before = request.args.get("before", type=int)
+        limit = request.args.get("limit", type=int)
+        conversation = (
+            s.conversations.open(uid, conversation_id)
+            if before is None
+            else s.conversations.peek(uid, conversation_id)
+        )
+        items, has_more = conversation.message_slice(limit=limit, before=before)
+        all_ids = set(conversation.member_ids) | {m.author_id for _, m in items}
+        names = names_map(all_ids)
+        return jsonify({
+            "id": conversation.id,
+            "kind": conversation.kind,
+            "title": conversation.display_title(uid, names),
+            "other_user_id": conversation.other_member_id(uid),
+            "page_size": conversation.page_size,
+            "members": [{"id": mid, "name": names[mid]} for mid in conversation.member_ids],
+            "unseen": conversation.unseen_count(uid),
+            "has_more": has_more,
+            "next_before": items[0][0] if items else 0,
+            "messages": [
+                {
+                    "index": idx,
+                    "from": m.author_id,
+                    "author_name": names[m.author_id],
+                    "text": m.text,
+                    "created_at": m.created_at.isoformat(),
+                    "seen": m.seen_by(uid),
+                }
+                for idx, m in items
+            ],
+        })
 
     return app

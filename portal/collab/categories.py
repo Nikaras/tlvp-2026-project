@@ -1,5 +1,6 @@
 """Δέντρο κατηγοριών: Composite. Λειτουργίες πάνω στο δέντρο: Visitor."""
 from __future__ import annotations
+from typing import Any
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator, Mapping
@@ -113,6 +114,35 @@ class OutlineVisitor(CategoryVisitor):
             child.accept(self)
         self._depth -= 1
 
+class TreeJsonVisitor(CategoryVisitor):
+    """Εξάγει το δέντρο κατηγοριών σε δομή JSON για το UI (ενότητες, ομάδες, φύλλα)."""
+
+    def __init__(self) -> None:
+        self._stack: list[list[dict[str, Any]]] = [[]]
+
+    @property
+    def nodes(self) -> list[dict[str, Any]]:
+        return self._stack[0]
+
+    def visit_category(self, category: Category) -> None:
+        self._stack[-1].append({"name": category.name, "path": category.path, "is_leaf": True})
+
+    def visit_group(self, group: CategoryGroup) -> None:
+        children_list: list[dict[str, Any]] = []
+        self._stack.append(children_list)
+        for child in group.children:
+            child.accept(self)
+        self._stack.pop()
+        if not group.name:
+            self._stack[-1].extend(children_list)
+        else:
+            self._stack[-1].append({
+                "name": group.name,
+                "path": group.path,
+                "is_leaf": False,
+                "leaves": [{"name": leaf.name, "path": leaf.path} for leaf in group.leaves()],
+                "children": children_list,
+            })
 
 def default_tree() -> CategoryGroup:
     """Οι τρεις ενότητες της εφαρμογής. Η ρίζα έχει κενό όνομα και δεν φαίνεται στα paths."""

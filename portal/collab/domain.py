@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -147,6 +147,19 @@ class Conversation(ABC):
     @abstractmethod
     def title(self) -> str: ...
 
+    @property
+    @abstractmethod
+    def page_size(self) -> int:
+        """Πλήθος μηνυμάτων ανά φόρτωση ιστορικού (10 ιδιωτική, 15 ομαδική)."""
+
+    @abstractmethod
+    def other_member_id(self, viewer_id: int) -> int | None:
+        """Ο συνομιλητής σε ιδιωτική συνομιλία, ή None σε ομαδική."""
+
+    @abstractmethod
+    def display_title(self, viewer_id: int, names: Mapping[int, str]) -> str:
+        """Εμφανιζόμενος τίτλος συνομιλίας για τον συγκεκριμένο χρήστη."""
+
     @abstractmethod
     def is_between(self, a: int, b: int) -> bool:
         """Είναι η ιδιωτική συνομιλία των a και b;"""
@@ -178,6 +191,16 @@ class Conversation(ABC):
     def last_activity(self) -> datetime:
         return self.messages[-1].created_at if self.messages else self.created_at
 
+    def message_slice(
+        self, limit: int | None = None, before: int | None = None
+    ) -> tuple[list[tuple[int, Message]], bool]:
+        """Επιστρέφει ([(index, message), ...], has_more) για σταδιακή φόρτωση ιστορικού."""
+        total = len(self.messages)
+        end = total if before is None else max(0, min(before, total))
+        size = self.page_size if limit is None or limit <= 0 else limit
+        start = max(0, end - size)
+        return [(idx, self.messages[idx]) for idx in range(start, end)], start > 0
+
 
 class PrivateConversation(Conversation):
     def __init__(self, id: int, sender_id: int, recipient_id: int) -> None:
@@ -192,6 +215,17 @@ class PrivateConversation(Conversation):
     @property
     def title(self) -> str:
         return "Ιδιωτική συνομιλία"
+
+    @property
+    def page_size(self) -> int:
+        return 10
+
+    def other_member_id(self, viewer_id: int) -> int | None:
+        return next((m for m in self.member_ids if m != viewer_id), None)
+
+    def display_title(self, viewer_id: int, names: Mapping[int, str]) -> str:
+        other = self.other_member_id(viewer_id)
+        return names.get(other, self.title) if other is not None else self.title
 
     def _create_message(self, author_id: int, text: str) -> Message:
         return PrivateMessage(author_id, text)
@@ -220,6 +254,16 @@ class GroupConversation(Conversation):
 
     @property
     def title(self) -> str:
+        return self.name
+
+    @property
+    def page_size(self) -> int:
+        return 15
+
+    def other_member_id(self, viewer_id: int) -> int | None:
+        return None
+
+    def display_title(self, viewer_id: int, names: Mapping[int, str]) -> str:
         return self.name
 
     def _create_message(self, author_id: int, text: str) -> Message:
