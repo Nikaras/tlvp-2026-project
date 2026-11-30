@@ -80,6 +80,10 @@ class Message(ABC):
     @abstractmethod
     def mark_seen(self, user_id: int) -> None: ...
 
+    @abstractmethod
+    def persistence_state(self) -> tuple[bool, list[int]]:
+        """Επιστρέφει (seen, sorted_readers) για αποθήκευση χωρίς έλεγχο τύπου."""
+
 
 @dataclass
 class PrivateMessage(Message):
@@ -92,6 +96,9 @@ class PrivateMessage(Message):
         if user_id != self.author_id:
             self.seen = True
 
+    def persistence_state(self) -> tuple[bool, list[int]]:
+        return (self.seen, [])
+
 
 @dataclass
 class GroupMessage(Message):
@@ -102,6 +109,9 @@ class GroupMessage(Message):
 
     def mark_seen(self, user_id: int) -> None:
         self.readers.add(user_id)
+
+    def persistence_state(self) -> tuple[bool, list[int]]:
+        return (False, sorted(self.readers))
 
 
 # ---- Συνομιλίες: οι «δημιουργοί» του Factory Method ----
@@ -122,6 +132,16 @@ class Conversation(ABC):
     @abstractmethod
     def _create_message(self, author_id: int, text: str) -> Message:
         """Factory Method."""
+
+    @abstractmethod
+    def restore_message(self, author_id: int, text: str, created_at: datetime,
+                        seen: bool, readers: Iterable[int]) -> Message:
+        """Factory Method για επαναφορά αποθηκευμένου μηνύματος."""
+
+    @property
+    @abstractmethod
+    def kind(self) -> str:
+        """Τύπος συνομιλίας για αποθήκευση ('private' ή 'group')."""
 
     @property
     @abstractmethod
@@ -166,11 +186,19 @@ class PrivateConversation(Conversation):
         super().__init__(id, [sender_id, recipient_id])
 
     @property
+    def kind(self) -> str:
+        return "private"
+
+    @property
     def title(self) -> str:
         return "Ιδιωτική συνομιλία"
 
     def _create_message(self, author_id: int, text: str) -> Message:
         return PrivateMessage(author_id, text)
+
+    def restore_message(self, author_id: int, text: str, created_at: datetime,
+                        seen: bool, readers: Iterable[int]) -> Message:
+        return PrivateMessage(author_id, text, created_at=created_at, seen=seen)
 
     def is_between(self, a: int, b: int) -> bool:
         return {a, b} == set(self.member_ids)
@@ -187,11 +215,19 @@ class GroupConversation(Conversation):
         self.name = name
 
     @property
+    def kind(self) -> str:
+        return "group"
+
+    @property
     def title(self) -> str:
         return self.name
 
     def _create_message(self, author_id: int, text: str) -> Message:
         return GroupMessage(author_id, text)
+
+    def restore_message(self, author_id: int, text: str, created_at: datetime,
+                        seen: bool, readers: Iterable[int]) -> Message:
+        return GroupMessage(author_id, text, created_at=created_at, readers=set(readers))
 
     def is_between(self, a: int, b: int) -> bool:
         return False

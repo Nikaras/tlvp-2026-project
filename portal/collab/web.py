@@ -14,9 +14,20 @@ from .categories import default_tree
 from .domain import AuthError, Conversation, Forbidden, NotFound, Post, User, ValidationError
 from .events import Inbox, LiveStreams, NotificationCenter
 from .identity import IdentityProvider
-from .repositories import (InMemoryContactRepository, InMemoryConversationRepository,
-                           InMemoryPostRepository, InMemoryUserRepository, PostRepository,
-                           SqlitePostRepository)
+from .repositories import (
+    ContactRepository,
+    ConversationRepository,
+    InMemoryContactRepository,
+    InMemoryConversationRepository,
+    InMemoryPostRepository,
+    InMemoryUserRepository,
+    PostRepository,
+    SqliteContactRepository,
+    SqliteConversationRepository,
+    SqlitePostRepository,
+    SqliteUserRepository,
+    UserRepository,
+)
 from .services import AuthService, ContactService, ConversationService, PostService
 from .settings import Settings, get_settings
 
@@ -33,15 +44,26 @@ class Services:
 
 def build_services(settings: Settings, providers: Mapping[str, IdentityProvider]) -> Services:
     """Composition root: το μόνο σημείο που γνωρίζει συγκεκριμένες κλάσεις."""
-    users = InMemoryUserRepository()
-    post_repository: PostRepository = (SqlitePostRepository(settings.database)
-                                       if settings.database else InMemoryPostRepository())
+    users: UserRepository
+    post_repository: PostRepository
+    contact_repository: ContactRepository
+    conversation_repository: ConversationRepository
+    if settings.database:
+        users = SqliteUserRepository(settings.database)
+        post_repository = SqlitePostRepository(settings.database)
+        contact_repository = SqliteContactRepository(settings.database)
+        conversation_repository = SqliteConversationRepository(settings.database)
+    else:
+        users = InMemoryUserRepository()
+        post_repository = InMemoryPostRepository()
+        contact_repository = InMemoryContactRepository()
+        conversation_repository = InMemoryConversationRepository()
     center, inbox, streams = NotificationCenter(), Inbox(), LiveStreams()
     center.attach(inbox)                     # Observer: νέος παρατηρητής = μία γραμμή εδώ
     center.attach(streams)
     posts = PostService(post_repository, default_tree(), settings.per_page, settings.home_posts)
-    contacts = ContactService(InMemoryContactRepository(), users, center)
-    conversations = ConversationService(InMemoryConversationRepository(), posts, contacts, center)
+    contacts = ContactService(contact_repository, users, center)
+    conversations = ConversationService(conversation_repository, posts, contacts, center)
     return Services(AuthService(users, providers), posts, contacts, conversations, inbox, streams)
 
 
