@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }}{% endblock %}
+{% block page %}post{% endblock %}
+{% block content %}
+<article class="card shadow-sm">
+  <div class="card-body">
+    <span class="badge text-bg-secondary">{{ post.category }}</span>
+    <h1 class="h3 mt-2">{{ post.title }}</h1>
+    <p class="text-muted small"><i class="bi bi-person me-1"></i>{{ author_name }} · {{ post.created_at.strftime('%d/%m/%Y %H:%M') }}</p>
+    <p class="post-content mb-0">{{ post.content }}</p>
+  </div>
+</article>
+
+<section class="card mt-3" id="contact-section">
+  <div class="card-body">
+    {% if not current_user %}
+    <div class="alert alert-info mb-0">Για να επικοινωνήσετε με τον συντάκτη πρέπει να <a href="/login">συνδεθείτε</a> ή να <a href="/signup">εγγραφείτε</a>.</div>
+    {% elif is_mine %}
+    <p class="text-muted mb-0"><i class="bi bi-info-circle me-1"></i>Αυτό το post είναι δικό σας.</p>
+    {% elif existing_conversation_id %}
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-0">
+      <span>Έχετε ήδη επικοινωνήσει με τον συντάκτη</span>
+      <button type="button" class="btn btn-primary btn-sm" data-open-chat="{{ existing_conversation_id }}"><i class="bi bi-chat-dots me-1"></i>Άνοιγμα συνομιλίας</button>
+    </div>
+    {% else %}
+    <h2 class="h6">Ενδιαφέρεστε; Στείλτε μήνυμα στον συντάκτη</h2>
+    <form id="contact-form" data-post-id="{{ post.id }}">
+      <div id="contact-error" class="alert alert-danger d-none"></div>
+      <textarea name="text" class="form-control mb-2" rows="3" required placeholder="Γράψτε το πρώτο σας μήνυμα…"></textarea>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Αποστολή</button>
+    </form>
+    <div id="contact-success" class="alert alert-success d-none mb-0">Το μήνυμά σας στάλθηκε. Η συνομιλία άνοιξε κάτω δεξιά.</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

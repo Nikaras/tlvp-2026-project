@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Εγγραφή{% endblock %}
+{% block page %}signup{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 col-lg-5">
+    <div class="card shadow-sm"><div class="card-body p-4">
+      <h1 class="h4 mb-3">Εγγραφή</h1>
+      <form data-auth="/signup" novalidate>
+        <div class="form-error alert alert-danger d-none"></div>
+        <div class="mb-3"><label class="form-label" for="s-name">Ονοματεπώνυμο</label>
+          <input id="s-name" name="name" type="text" class="form-control" autocomplete="name" required></div>
+        <div class="mb-3"><label class="form-label" for="s-email">Email</label>
+          <input id="s-email" name="email" type="email" class="form-control" autocomplete="email" required></div>
+        <div class="mb-3"><label class="form-label" for="s-pass">Κωδικός</label>
+          <input id="s-pass" name="password" type="password" class="form-control" autocomplete="new-password" required></div>
+        <button class="btn btn-primary w-100" type="submit">Δημιουργία λογαριασμού</button>
+      </form>
+      <hr>
+      {% if github_enabled %}
+      <a class="btn btn-dark w-100" href="/auth/github"><i class="bi bi-github me-1"></i>Σύνδεση με GitHub</a>
+      {% else %}
+      <span class="d-block" tabindex="0" data-bs-toggle="tooltip" title="Η σύνδεση με GitHub δεν έχει ρυθμιστεί">
+        <button class="btn btn-dark w-100" type="button" disabled><i class="bi bi-github me-1"></i>Σύνδεση με GitHub</button>
+      </span>
+      {% endif %}
+      <p class="small text-center mt-3 mb-0">Έχετε ήδη λογαριασμό; <a href="/login">Σύνδεση</a></p>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

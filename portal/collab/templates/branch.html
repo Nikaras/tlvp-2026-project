@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ branch_label }}{% endblock %}
+{% block page %}branch{% endblock %}
+{% block content %}
+<div id="branch-page" data-branch="{{ branch }}" data-root="{{ root_value }}" data-per-page="{{ per_page }}">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">{{ branch_label }}</h1>
+    {% if current_user %}
+    <a href="/posts/new" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Νέο Post</a>
+    {% else %}
+    <span class="text-muted small"><a href="/login">Συνδεθείτε</a> για να δημιουργήσετε νέο post.</span>
+    {% endif %}
+  </div>
+
+  <div class="mb-3 d-flex flex-wrap gap-2" id="category-filters">
+    <button type="button" class="btn btn-sm btn-primary cat-filter" data-category="{{ root_value }}">Όλα</button>
+    {% for f in filters %}
+    <button type="button"
+            class="btn btn-sm cat-filter {{ 'btn-outline-secondary' if f.is_leaf else 'btn-outline-primary fw-semibold' }}"
+            data-category="{{ f.value }}">
+      {{ f.label }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <form id="search-form" class="input-group mb-4" role="search">
+    <input type="search" name="q" class="form-control" placeholder="Αναζήτηση σε τίτλο και περιεχόμενο…" aria-label="Αναζήτηση">
+    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search me-1"></i>Αναζήτηση</button>
+  </form>
+
+  <div id="grid-error" class="alert alert-danger d-none"></div>
+  <div class="row g-3" id="post-grid"></div>
+  <div id="empty-state" class="alert alert-light border text-center d-none">
+    <i class="bi bi-inbox fs-3 d-block mb-2"></i>Δεν βρέθηκαν αναρτήσεις για τα επιλεγμένα κριτήρια.
+  </div>
+  <div id="grid-spinner" class="text-center my-4"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Φόρτωση…</span></div></div>
+  <div class="text-center my-4"><button type="button" id="load-more" class="btn btn-outline-primary d-none">Φόρτωση περισσότερων</button></div>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Νέο Post{% endblock %}
+{% block page %}new_post{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3 mb-3">Νέο Post</h1>
+    <form id="new-post-form" class="card card-body shadow-sm" novalidate>
+      <div id="np-error" class="alert alert-danger d-none"></div>
+      <div class="mb-3">
+        <label class="form-label" for="np-category">Κατηγορία</label>
+        <select id="np-category" name="category" class="form-select" required>
+          <option value="" selected disabled>Επιλέξτε κατηγορία…</option>
+          {% for g in groups %}
+          <optgroup label="{{ g.label }}">
+            {% for leaf in g.leaves %}<option value="{{ leaf.value }}">{{ leaf.label }}</option>{% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="np-title">Τίτλος <span class="text-muted small">(5–255 χαρακτήρες)</span></label>
+        <input id="np-title" name="title" type="text" class="form-control" minlength="5" maxlength="255" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="np-content">Περιεχόμενο <span class="text-muted small">(20–1000 χαρακτήρες)</span></label>
+        <textarea id="np-content" name="content" class="form-control" rows="7" minlength="20" maxlength="1000" required></textarea>
+        <div class="form-text text-end"><span id="np-counter">0</span>/1000</div>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Δημοσίευση</button>
+        <a href="/" class="btn btn-outline-secondary">Ακύρωση</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

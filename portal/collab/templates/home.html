@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Αρχική{% endblock %}
+{% block page %}home{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <aside class="col-lg-3">
+    <div class="list-group sticky-lg-top" style="top: 5rem;">
+      <div class="list-group-item bg-light fw-semibold">Κλάδοι</div>
+      {% for b in branches %}
+      <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/branches/{{ b.key }}">
+        {{ b.label }}<i class="bi bi-chevron-right"></i>
+      </a>
+      {% endfor %}
+    </div>
+  </aside>
+  <div class="col-lg-9">
+    {% for b in branches %}
+    <section class="mb-5" id="branch-{{ b.key }}">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">{{ b.label }}</h2>
+        <a href="/branches/{{ b.key }}" class="small">Δείτε όλα <i class="bi bi-arrow-right"></i></a>
+      </div>
+      {% if b.posts %}
+      <div class="row g-3">
+        {% for p in b.posts %}
+        <div class="col-12 col-md-6">
+          <div class="card post-card h-100 shadow-sm" role="button" tabindex="0"
+               data-post-id="{{ p.id }}" data-title="{{ p.title }}" data-author="{{ p.author_name }}"
+               data-category="{{ p.category }}" data-content="{{ p.content }}">
+            <div class="card-body">
+              <span class="badge text-bg-secondary mb-2">{{ p.category }}</span>
+              <h5 class="card-title">{{ p.title }}</h5>
+              <p class="card-text text-muted small">{{ p.content|truncate(140) }}</p>
+              <div class="small text-muted"><i class="bi bi-person me-1"></i>{{ p.author_name }} · {{ p.date }}</div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="alert alert-light border">Δεν υπάρχουν αναρτήσεις σε αυτόν τον κλάδο ακόμα.</div>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

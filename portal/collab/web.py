@@ -38,6 +38,7 @@ from .repositories import (
 )
 from .services import AuthService, ContactService, ConversationService, PostService
 from .settings import Settings, get_settings
+from .ui import register_ui, wants_html   # UI-HOOK 1
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,11 @@ def create_app(
     def names_map(user_ids: Iterable[int]) -> dict[int, str]:
         return {uid: user_name(uid) for uid in set(user_ids)}
 
+    # UI-HOOK 2: σελίδες HTML + context processor
+    ui = register_ui(app, s, user_name,
+                     bool(settings.github_client_id and github_exchanger is not None),
+                     settings.per_page)
+
     # ---- Σφάλματα πεδίου -> κωδικοί HTTP, σε ένα σημείο ----
     for error, status in ((ValidationError, 422), (AuthError, 401), (Forbidden, 403),
                           (NotFound, 404)):
@@ -206,6 +212,8 @@ def create_app(
     # ---- Posts και κατηγορίες ----
     @app.get("/")
     def home() -> ResponseReturnValue:
+        if wants_html():               # UI-HOOK 3
+           return ui.home()
         return jsonify({
             b: [post_json(p, user_name(p.author_id)) for p in posts]
             for b, posts in s.posts.home().items()
@@ -234,6 +242,8 @@ def create_app(
 
     @app.get("/posts/<int:post_id>")
     def show_post(post_id: int) -> ResponseReturnValue:
+        if wants_html():                      # UI-HOOK 4
+            return ui.post_page(post_id)
         post = s.posts.get(post_id)
         return jsonify(post_json(post, user_name(post.author_id)))
 

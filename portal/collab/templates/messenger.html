@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Messenger{% endblock %}
+{% block page %}messenger{% endblock %}
+{% block main_class %}container-fluid p-0{% endblock %}
+{% block content %}
+<div id="messenger" class="messenger">
+  <aside class="messenger-list">
+    <div class="p-3 border-bottom fw-semibold"><i class="bi bi-chat-dots me-1"></i>Συνομιλίες</div>
+    <div id="conv-list" class="list-group list-group-flush"></div>
+  </aside>
+  <section class="messenger-pane" id="conv-pane">
+    <div id="conv-placeholder" class="m-auto text-center text-muted">
+      <i class="bi bi-chat-square-text fs-1 d-block mb-2"></i>Επιλέξτε μια συνομιλία από τη λίστα.
+    </div>
+  </section>
+</div>
+{% endblock %}

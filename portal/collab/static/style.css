@@ -1,0 +1,69 @@
+body { background: #f5f6f8; }
+.post-content { white-space: pre-wrap; word-break: break-word; }
+
+/* ---- Κάρτες post ---- */
+.post-card { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.post-card:hover, .post-card:focus-visible { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12) !important; outline: none; }
+
+/* ---- Navbar ---- */
+.nav-badge { position: absolute; top: 0; right: -4px; font-size: .65rem; }
+.nav-dropdown { min-width: 330px; max-height: 70vh; overflow-y: auto; }
+.dropdown-item.unread { background: #e7f1ff; font-weight: 600; }
+.req-row, .contact-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem 1rem; }
+
+/* ---- Κοινό στυλ παραθύρου συνομιλίας ---- */
+.chat-window { display: flex; flex-direction: column; background: #fff; overflow: hidden; }
+.chat-head { background: #0d6efd; color: #fff; flex: none; }
+.chat-header { display: flex; align-items: center; gap: .25rem; padding: .5rem .75rem; }
+.chat-popups .chat-header { cursor: pointer; }
+.chat-title { font-weight: 600; flex: 1; min-width: 0; }
+.chat-window.has-new .chat-title::after { content: " •"; color: #ffc107; }
+.btn-icon { background: transparent; border: 0; color: inherit; padding: .1rem .4rem; border-radius: .25rem; line-height: 1; }
+.btn-icon:hover { background: rgba(255,255,255,.2); }
+.chat-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .35rem .75rem; background: #f1f5ff; color: #212529; font-size: .8rem; border-bottom: 1px solid #dee2e6; }
+.chat-sub .form-select { width: auto; max-width: 160px; }
+.chat-body { flex: 1; min-height: 0; overflow-y: auto; padding: .75rem; background: #fafbfc; }
+.chat-older { display: block; margin: 0 auto .75rem; }
+.chat-date { text-align: center; font-size: .72rem; color: #6c757d; margin: .75rem 0 .5rem; }
+.chat-msg { display: flex; flex-direction: column; max-width: 82%; margin-bottom: .45rem; }
+.chat-msg.sent { align-items: flex-end; margin-left: auto; }
+.chat-msg.received { align-items: flex-start; }
+.chat-bubble { padding: .4rem .7rem; border-radius: 1rem; white-space: pre-wrap; word-break: break-word; font-size: .9rem; }
+.chat-msg.sent .chat-bubble { background: #0d6efd; color: #fff; border-bottom-right-radius: .25rem; }
+.chat-msg.received .chat-bubble { background: #e9ecef; border-bottom-left-radius: .25rem; }
+.chat-author { font-size: .7rem; color: #6c757d; margin: 0 .5rem .1rem; }
+.chat-time { font-size: .65rem; color: #868e96; margin: .1rem .5rem 0; }
+.chat-error { background: #f8d7da; color: #842029; font-size: .8rem; padding: .3rem .75rem; }
+.chat-form { display: flex; gap: .4rem; padding: .5rem; border-top: 1px solid #dee2e6; background: #fff; flex: none; }
+.chat-form textarea { resize: none; max-height: 96px; }
+
+/* ---- Αναδυόμενα παράθυρα κάτω δεξιά ---- */
+.chat-popups { position: fixed; right: 1rem; bottom: 0; z-index: 1040; display: flex; flex-direction: row-reverse; align-items: flex-end; gap: .75rem; pointer-events: none; max-width: calc(100vw - 2rem); }
+.chat-popups > .chat-window { pointer-events: auto; width: 320px; height: 420px; border: 1px solid #adb5bd; border-bottom: 0; border-radius: .6rem .6rem 0 0; box-shadow: 0 .25rem 1rem rgba(0,0,0,.2); }
+.chat-popups > .chat-window.minimized { height: auto; }
+.chat-window.minimized .chat-sub,
+.chat-window.minimized .chat-body,
+.chat-window.minimized .chat-error,
+.chat-window.minimized .chat-form { display: none; }
+
+/* ---- Messenger ---- */
+.messenger { display: flex; height: calc(100vh - 56px); background: #fff; }
+.messenger-list { width: 340px; flex: none; border-right: 1px solid #dee2e6; overflow-y: auto; }
+.messenger-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.messenger-pane > .chat-window { flex: 1; min-height: 0; }
+.conv-item.unread { background: #e7f1ff; font-weight: 600; }
+.conv-item.active { background: #0d6efd; color: #fff; }
+.conv-item.active .text-muted { color: rgba(255,255,255,.8) !important; }
+
+@media (max-width: 767.98px) {
+  .messenger-list { width: 100%; border-right: 0; }
+  .messenger-pane { display: none; }
+  .messenger.show-chat .messenger-list { display: none; }
+  .messenger.show-chat .messenger-pane { display: flex; width: 100%; }
+}
+@media (max-width: 575.98px) {
+  .chat-popups { left: .5rem; right: .5rem; max-width: none; }
+  .chat-popups > .chat-window { width: 100%; height: 65vh; }
+  .chat-popups > .chat-window.minimized { height: auto; }
+  .chat-popups > .chat-window:not(:last-child) { display: none; }  /* μόνο το πιο πρόσφατο σε κινητό */
+}
