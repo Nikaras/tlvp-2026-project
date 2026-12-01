@@ -196,3 +196,11 @@ def test_openapi_documents_all_12_endpoints() -> None:
         for path, methods in expected.items():
             assert path in paths, f"Λείπει το path {path} από το OpenAPI"
             assert methods.issubset(paths[path].keys()), f"Λείπουν methods για {path}"
+
+def test_root_redirects_to_docs_without_polluting_openapi() -> None:
+    application = create_app(Settings(secret_key=TEST_SECRET, database=""))
+    with TestClient(application) as test_client:
+        res = test_client.get("/", follow_redirects=False)
+        assert res.status_code == 307
+        assert res.headers["location"] == "/docs"
+        assert "/" not in test_client.get("/openapi.json").json()["paths"]

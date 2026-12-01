@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from .dependencies import Services
 from .domain import AuthError, ConflictError, Forbidden, NotFound, ValidationError
@@ -112,6 +112,10 @@ def create_app(
     application.add_exception_handler(NotFound, _error_handler(404))
     application.add_exception_handler(ConflictError, _error_handler(409))
 
+    @application.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/docs")
+    
     application.include_router(auth_router.router)
     application.include_router(todos_router.router)
     return application
