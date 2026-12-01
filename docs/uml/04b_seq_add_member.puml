@@ -1,0 +1,87 @@
+@startuml Seq_AddMember_Polymorphic
+title Διάγραμμα Ακολουθίας — UC-04: Προσθήκη Επαφής σε Συνομιλία (Πολυμορφισμός)
+
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #FFFFFF
+  ActorBorderColor #2C3E50
+  GroupBorderColor #1565C0
+  GroupHeaderFontColor #1565C0
+}
+
+actor "Συνδεδεμένος Χρήστης\n(Browser UI)" as User
+participant "Flask Web\n(web.py)" as Web #E3F2FD
+participant "ConversationService\n(services.py)" as ConvSvc #FFF3E0
+participant "ContactService\n(services.py)" as ContactSvc #FFF3E0
+participant "ConversationRepository\n(Postgres / SQLite)" as ConvRepo #F3E5F5
+participant "conversation\n: Conversation" as Conv #E8F5E9
+participant "newGroup\n: GroupConversation" as NewGroup #E8F5E9
+participant "NotificationCenter\n(Observer / SSE)" as Center #FFF3E0
+
+User -> Web : POST /conversations/{id}/members\n{"user_id": contact_id}
+activate Web
+Web -> Web : me() -> user_id\nfield("user_id", int) -> contact_id
+
+Web -> ConvSvc : add_member(user_id, conv_id, contact_id)
+activate ConvSvc
+
+ConvSvc -> ConvRepo : get(conv_id)
+activate ConvRepo
+ConvRepo --> ConvSvc : conversation
+deactivate ConvRepo
+
+ConvSvc -> ConvSvc : έλεγχος: user_id μέλος &\ncontact_id όχι ήδη μέλος
+
+ConvSvc -> ContactSvc : are_contacts(user_id, contact_id)
+activate ContactSvc
+ContactSvc --> ConvSvc : True (accepted == True)
+deactivate ContactSvc
+
+ConvSvc -> Conv : extended_with(contact_id, next_id)
+activate Conv
+note right of ConvSvc
+  Κλήση χωρίς έλεγχο τύπου (if / isinstance):
+  κάθε υποκλάση υλοποιεί τη δική της συμπεριφορά.
+end note
+
+alt conversation είναι PrivateConversation
+  Conv -> ConvRepo : next_id()
+  activate ConvRepo
+  ConvRepo --> Conv : group_id
+  deactivate ConvRepo
+  create NewGroup
+  Conv -> NewGroup : GroupConversation(group_id, "Ομάδα {id}", [*member_ids, contact_id])
+  Conv --> ConvSvc : newGroup (η ιδιωτική μένει αναλλοίωτη)
+else conversation είναι GroupConversation
+  Conv -> Conv : member_ids.append(contact_id)
+  Conv --> ConvSvc : self (επέκταση υπάρχουσας ομάδας)
+end
+deactivate Conv
+
+ConvSvc -> ConvRepo : save(result)
+activate ConvRepo
+ConvRepo --> ConvSvc : OK
+deactivate ConvRepo
+
+group <<include>> UC-03: Αυτόματο Ενημερωτικό Μήνυμα
+  ConvSvc -> ConvSvc : send(user_id, result.id, "Νέο μέλος στη συνομιλία: ...")
+  ConvSvc -> NewGroup : post(user_id, text) -> GroupMessage
+  ConvSvc -> ConvRepo : save(result)
+  ConvSvc -> Center : notify(Notification(member, "message", payload))\n[για όλα τα υπόλοιπα μέλη -> Inbox & SSE]
+end
+
+ConvSvc --> Web : result
+deactivate ConvSvc
+
+Web -> Web : conversation_json(result, user_id)
+Web --> User : 201 Created (JSON ομαδικής συνομιλίας)
+deactivate Web
+
+@enduml

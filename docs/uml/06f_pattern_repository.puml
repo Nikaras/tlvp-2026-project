@@ -1,0 +1,134 @@
+@startuml Pattern_Repository
+title Πρότυπο Σχεδίασης: Repository — Ανεξαρτησία Αποθήκευσης (DIP, ISP, LSP)
+
+set namespaceSeparator none
+left to right direction
+skinparam dpi 140
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 12
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #F3E5F5
+}
+skinparam class<<mem>> {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+skinparam class<<sqlite>> {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+}
+skinparam class<<pg>> {
+  BackgroundColor #EDE7F6
+  BorderColor #5E35B1
+}
+hide <<mem>> stereotype
+hide <<sqlite>> stereotype
+hide <<pg>> stereotype
+
+package "Services (High-Level Clients — DIP)" #FFF8E1 {
+  class AuthService <<Client>>
+  class PostService <<Client>>
+  class ContactService <<Client>>
+  class ConversationService <<Client>>
+  hide AuthService members
+  hide PostService members
+  hide ContactService members
+  hide ConversationService members
+}
+
+package "Repository Interfaces (ISP — typing.Protocol)" #F3E5F5 {
+  interface UserRepository <<Repository>> {
+    + add(user): User
+    + get(user_id): User?
+    + by_email(email): User?
+  }
+  interface PostRepository <<Repository>> {
+    + add(post): Post
+    + get(post_id): Post?
+    + search(categories, q, limit, offset): list[Post]
+    + count_by_category(): dict[str, int]
+  }
+  interface ContactRepository <<Repository>> {
+    + save(contact): None
+    + remove(contact): None
+    + between(a, b): Contact?
+    + for_user(user_id): list[Contact]
+  }
+  interface ConversationRepository <<Repository>> {
+    + next_id(): int
+    + save(conversation): None
+    + get(conversation_id): Conversation?
+    + for_user(user_id): list[Conversation]
+  }
+}
+
+package "Concrete Repositories (LSP — 3 Backends)" #FAFAFA {
+  class InMemoryUserRepository <<mem>>
+  class SqliteUserRepository <<sqlite>>
+  class PostgresUserRepository <<pg>>
+
+  class InMemoryPostRepository <<mem>>
+  class SqlitePostRepository <<sqlite>>
+  class PostgresPostRepository <<pg>>
+
+  class InMemoryContactRepository <<mem>>
+  class SqliteContactRepository <<sqlite>>
+  class PostgresContactRepository <<pg>>
+
+  class InMemoryConversationRepository <<mem>>
+  class SqliteConversationRepository <<sqlite>>
+  class PostgresConversationRepository <<pg>>
+
+  hide InMemoryUserRepository members
+  hide SqliteUserRepository members
+  hide PostgresUserRepository members
+  hide InMemoryPostRepository members
+  hide SqlitePostRepository members
+  hide PostgresPostRepository members
+  hide InMemoryContactRepository members
+  hide SqliteContactRepository members
+  hide PostgresContactRepository members
+  hide InMemoryConversationRepository members
+  hide SqliteConversationRepository members
+  hide PostgresConversationRepository members
+}
+
+' ---- Σχέσεις Services -> Protocols ----
+AuthService --> UserRepository
+ContactService --> UserRepository
+ContactService --> ContactRepository
+PostService --> PostRepository
+ConversationService --> ConversationRepository
+
+' ---- Υλοποιήσεις Protocols (χωρίς διασταυρώσεις) ----
+UserRepository <|.. InMemoryUserRepository
+UserRepository <|.. SqliteUserRepository
+UserRepository <|.. PostgresUserRepository
+
+PostRepository <|.. InMemoryPostRepository
+PostRepository <|.. SqlitePostRepository
+PostRepository <|.. PostgresPostRepository
+
+ContactRepository <|.. InMemoryContactRepository
+ContactRepository <|.. SqliteContactRepository
+ContactRepository <|.. PostgresContactRepository
+
+ConversationRepository <|.. InMemoryConversationRepository
+ConversationRepository <|.. SqliteConversationRepository
+ConversationRepository <|.. PostgresConversationRepository
+
+legend bottom
+  |<#E8F5E9>   | In-Memory (Tests / Dev — collab/repositories.py) |
+  |<#E3F2FD>   | SQLite (Τοπική μόνιμη βάση — collab/repositories.py) |
+  |<#EDE7F6>   | PostgreSQL / Neon Cloud (psycopg v3 — collab/postgres_repositories.py) |
+  **LSP Contract Tests (93/93 pytest):** Και τα 3 backends περνούν τους ίδιους ελέγχους. Η επιλογή γίνεται μόνο στο build_services() (collab/web.py).
+endlegend
+
+@enduml

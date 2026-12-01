@@ -1,0 +1,96 @@
+@startuml UseCaseDiagram
+title Διάγραμμα Περιπτώσεων Χρήσης (Use Case Diagram) — Collab Portal
+
+left to right direction
+hide stereotype
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam nodesep 16
+skinparam ranksep 45
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+}
+skinparam usecase<<selected>> {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+  FontStyle bold
+}
+
+actor "Επισκέπτης" as Guest
+actor "Συνδεδεμένος\nΧρήστης" as User
+actor "Εξωτερικός IdP\n(GitHub / Google)" as IdP
+
+rectangle "Portal Διαχείρισης & Σύνθεσης Ομάδων Εργαστηρίων" {
+
+  package "1. Αυθεντικοποίηση" {
+    usecase "Εγγραφή Λογαριασμού" as UC_Signup
+    usecase "Τοπική Σύνδεση\n(Email & Κωδικός)" as UC_LoginLocal
+    usecase "UC-01: Σύνδεση μέσω\nΕξωτερικού Παρόχου (OAuth 2.0)" as UC_LoginOAuth <<selected>>
+    usecase "Αποσύνδεση" as UC_Logout
+  }
+
+  package "2. Posts & Κατηγορίες" {
+    usecase "Περιήγηση, Φίλτρο & Αναζήτηση Posts\n(Αρχική / Ενότητες / Σελιδοποίηση)" as UC_Browse
+    usecase "Προβολή Δέντρου Κατηγοριών\n& Στατιστικών" as UC_Stats
+    usecase "UC-02: Δημοσίευση\nΝέου Post" as UC_CreatePost <<selected>>
+  }
+
+  package "3. Προσωπικές Επαφές" {
+    usecase "Αποστολή Αιτήματος Επαφής" as UC_ReqContact
+    usecase "Αποδοχή / Απόρριψη\nΑιτήματος Επαφής" as UC_RespContact
+    usecase "Αφαίρεση Επαφής" as UC_RemContact
+  }
+
+  package "4. Άμεσα Μηνύματα & Συνομιλίες" {
+    usecase "Εκκίνηση Ιδιωτικής Συνομιλίας\nαπό Σελίδα Post" as UC_ContactAuthor
+    usecase "UC-04: Προσθήκη Επαφής σε Συνομιλία\n(Δημιουργία / Επέκταση Ομαδικής)" as UC_AddMember <<selected>>
+    usecase "Άνοιγμα Συνομιλίας & Σήμανση\nΔιαβασμένων (Popup / Messenger)" as UC_OpenConv
+    usecase "UC-03: Αποστολή Μηνύματος\nμε Άμεση Ενημέρωση (SSE)" as UC_SendMessage <<selected>>
+  }
+
+  package "5. Ειδοποιήσεις" {
+    usecase "Λήψη Ειδοποιήσεων σε\nΠραγματικό Χρόνο (SSE / Inbox)" as UC_Notify
+  }
+}
+
+' ---- Συνδέσεις Επισκέπτη ----
+Guest --> UC_Signup
+Guest --> UC_LoginLocal
+Guest --> UC_LoginOAuth
+Guest --> UC_Browse
+Guest --> UC_Stats
+
+' ---- Συνδέσεις Συνδεδεμένου Χρήστη ----
+User --> UC_Logout
+User --> UC_Browse
+User --> UC_Stats
+User --> UC_CreatePost
+User --> UC_ReqContact
+User --> UC_RespContact
+User --> UC_RemContact
+User --> UC_ContactAuthor
+User --> UC_AddMember
+User --> UC_OpenConv
+User --> UC_SendMessage
+User --> UC_Notify
+
+' ---- Εξωτερικός Πάροχος (δεξιά) ----
+UC_LoginOAuth ---> IdP
+
+' ---- Σχέσεις <<include>> ----
+UC_ContactAuthor ..> UC_SendMessage : <<include>>
+UC_AddMember ..> UC_SendMessage : <<include>>
+UC_SendMessage ..> UC_Notify : <<include>>
+UC_ReqContact ..> UC_Notify : <<include>>
+UC_RespContact ..> UC_Notify : <<include>>
+
+legend bottom
+  |<#E3F2FD>   | Επιλεγμένα Use Cases (UC-01 έως UC-04) για πλήρη ανάλυση ICONIX & Robustness |
+endlegend
+
+@enduml

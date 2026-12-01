@@ -1,0 +1,67 @@
+@startuml Robustness_UC04
+title Διάγραμμα Ευρωστίας (ICONIX Robustness) — UC-04: Προσθήκη Επαφής σε Συνομιλία (Ομαδική)
+
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam nodesep 26
+skinparam ranksep 38
+skinparam actor {
+  BackgroundColor #F5F5F5
+  BorderColor #2C3E50
+}
+skinparam boundary {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+}
+skinparam control {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam entity {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+
+actor "Συνδεδεμένος\nΧρήστης" as User
+actor "Μέλη Συνομιλίας\n(& Νέα Επαφή)" as Members
+
+boundary "Μενού Προσθήκης Επαφής\n(POST /conversations/<id>/members)" as B_Add
+boundary "Παράθυρο Ομαδικής\nΣυνομιλίας" as B_Group
+boundary "Μήνυμα Σφάλματος\n(401 / 403 / 404 / 422)" as B_Err
+boundary "Ροή SSE Ειδοποιήσεων\n(GET /notifications/stream)" as B_SSE
+
+control "ConversationService\n(add_member)" as C_Add
+control "ContactService\n(are_contacts)" as C_Contact
+control "Πολυμορφική Επέκταση\n(extended_with)" as C_Extend
+control "ConversationService\n(send — συστημικό μήνυμα)" as C_Send
+control "NotificationCenter /\nLiveStreams" as C_Notify
+
+entity "Conversation\n(Private / Group)" as E_Conv
+entity "Contact\n(ContactRepository)" as E_Contact
+entity "GroupMessage" as E_Msg
+entity "Notification" as E_Notif
+
+User --> B_Add : επιλογή επαφής\n(contact_id)
+B_Add --> C_Add : add_member(...)
+C_Add --> E_Conv : _member() / save()
+C_Add --> B_Err : 401 / 403 / 404 / 422
+
+C_Add --> C_Contact : έλεγχος επαφής
+C_Contact --> E_Contact : between() &\naccepted == True
+
+C_Add --> C_Extend : extended_with(contact_id, next_id)
+C_Extend --> E_Conv : νέα GroupConversation ή\nπροσθήκη στην υπάρχουσα
+
+C_Add --> C_Send : send("Νέο μέλος...")
+C_Send --> E_Msg : δημιουργία\nGroupMessage
+C_Send --> C_Notify : notify()
+C_Notify --> E_Notif : Notification("message")
+C_Notify --> B_SSE : event: message
+B_SSE --> Members : άμεση ενημέρωση μελών
+
+C_Add --> B_Group : 201 Created (JSON)
+B_Group --> User : άνοιγμα ομαδικής
+
+@enduml

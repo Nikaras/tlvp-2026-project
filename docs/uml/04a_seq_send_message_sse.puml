@@ -1,0 +1,103 @@
+@startuml Seq_SendMessage_SSE
+title Διάγραμμα Ακολουθίας — UC-03: Αποστολή Μηνύματος με Άμεση Ενημέρωση (SSE)
+
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #FFFFFF
+  ActorBorderColor #2C3E50
+  GroupBorderColor #1565C0
+  GroupHeaderFontColor #1565C0
+}
+
+actor "Αποστολέας\n(Browser UI)" as Sender
+participant "Flask Web\n(web.py)" as Web #E3F2FD
+participant "ConversationService\n(services.py)" as ConvSvc #FFF3E0
+participant "ConversationRepository\n(Postgres / SQLite)" as ConvRepo #F3E5F5
+participant "Conversation\n(Private / Group)" as Conv #E8F5E9
+participant "NotificationCenter\n(Subject)" as Center #FFF3E0
+participant "Inbox\n(Pull Observer)" as Inbox #FFFDE7
+participant "LiveStreams\n(Push Observer)" as Streams #FFFDE7
+actor "Παραλήπτης\n(EventSource SSE)" as Recipient
+
+== Προϋπόθεση: Ενεργή Σύνδεση SSE Παραλήπτη ==
+Recipient -> Web : GET /notifications/stream
+activate Web
+Web -> Streams : open(recipient_id)
+activate Streams
+Streams --> Web : queue (Queue[Notification])
+deactivate Streams
+Web --> Recipient : 200 OK (text/event-stream)\n": connected"
+note over Web, Recipient : Η σύνδεση παραμένει ανοιχτή (queue.get με keepalive)
+
+== Αποστολή Μηνύματος & Άμεση Ειδοποίηση ==
+Sender -> Web : POST /conversations/{id}/messages\n{"text": "Γεια σου!"}
+activate Web #BBDEFB
+Web -> Web : me() -> sender_id\nfield("text") -> text
+
+Web -> ConvSvc : send(sender_id, conv_id, text)
+activate ConvSvc
+
+ConvSvc -> ConvRepo : get(conv_id)
+activate ConvRepo
+ConvRepo --> ConvSvc : conversation
+deactivate ConvRepo
+
+ConvSvc -> Conv : post(sender_id, text)
+activate Conv
+Conv -> Conv : έλεγχος μέλους & μη κενού κειμένου
+Conv -> Conv : _create_message(sender_id, text)\n<<Factory Method>>
+note right of Conv
+  Πολυμορφισμός:
+  • PrivateConversation -> PrivateMessage(seen=False)
+  • GroupConversation -> GroupMessage(readers=set())
+end note
+Conv -> Conv : messages.append(message)
+Conv --> ConvSvc : message
+deactivate Conv
+
+ConvSvc -> ConvRepo : save(conversation)
+activate ConvRepo
+ConvRepo --> ConvSvc : OK
+deactivate ConvRepo
+
+ConvSvc -> Conv : recipients(sender_id)
+activate Conv
+Conv --> ConvSvc : recipient_ids
+deactivate Conv
+
+loop για κάθε recipient σε recipient_ids
+  ConvSvc -> Center : notify(Notification(recipient, "message", payload))
+  activate Center
+  Center -> Inbox : update(notification)
+  activate Inbox
+  Inbox -> Inbox : _items[recipient].append(notification)
+  deactivate Inbox
+
+  Center -> Streams : update(notification)
+  activate Streams
+  Streams -> Streams : queue.put(notification)
+  deactivate Streams
+  deactivate Center
+end
+
+par Ασύγχρονη Push Παράδοση SSE στον Παραλήπτη
+  Web -> Streams : queue.get() -> notification
+  Web -->> Recipient : event: message\ndata: {"conversation": id, "from": sender_id, "text": ...}
+  Recipient -> Recipient : Ενημέρωση chat UI &\nμετρητή αδιάβαστων (χωρίς refresh)
+else HTTP Απόκριση στον Αποστολέα
+  ConvSvc --> Web : message
+  deactivate ConvSvc
+  Web --> Sender : 201 Created\n{"from": sender_id, "text": "Γεια σου!"}
+  deactivate Web
+end
+
+deactivate Web
+
+@enduml

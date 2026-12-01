@@ -1,0 +1,87 @@
+@startuml Pattern_Visitor
+title Πρότυπο Σχεδίασης: Visitor — Επεκτάσιμες Λειτουργίες στο Δέντρο Κατηγοριών (collab/categories.py)
+
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #E3F2FD
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+class PostService <<Client>> {
+  + stats(): dict[str, int]
+  + outline(): list[str]
+  + tree_json(): list[dict[str, Any]]
+}
+
+abstract class CategoryVisitor <<Visitor>> {
+  + {abstract} visit_category(category: Category): None
+  + {abstract} visit_group(group: CategoryGroup): None
+}
+
+class PostCountVisitor <<ConcreteVisitor>> {
+  - _per_leaf: Mapping[str, int]
+  + totals: dict[str, int]
+  + visit_category(category: Category): None
+  + visit_group(group: CategoryGroup): None
+}
+
+class OutlineVisitor <<ConcreteVisitor>> {
+  + lines: list[str]
+  - _depth: int
+  + visit_category(category: Category): None
+  + visit_group(group: CategoryGroup): None
+}
+
+class TreeJsonVisitor <<ConcreteVisitor>> {
+  - _stack: list[list[dict]]
+  + nodes: list[dict[str, Any]]
+  + visit_category(category: Category): None
+  + visit_group(group: CategoryGroup): None
+}
+
+abstract class CategoryComponent <<Element>> {
+  + {abstract} accept(visitor: CategoryVisitor): None
+}
+
+class Category <<ConcreteElement>> {
+  + accept(visitor: CategoryVisitor): None
+}
+
+class CategoryGroup <<ConcreteElement>> {
+  + children: list[CategoryComponent]
+  + accept(visitor: CategoryVisitor): None
+}
+
+PostService ..> CategoryComponent : accept(visitor)
+PostService ..> CategoryVisitor : creates concrete visitor
+
+CategoryVisitor <|-- PostCountVisitor
+CategoryVisitor <|-- OutlineVisitor
+CategoryVisitor <|-- TreeJsonVisitor
+
+CategoryComponent <|-- Category
+CategoryComponent <|-- CategoryGroup
+CategoryComponent ..> CategoryVisitor : double dispatch
+
+note bottom of Category
+  visitor.visit_category(self)
+end note
+
+note bottom of CategoryGroup
+  visitor.visit_group(self)
+  Νέος Visitor (π.χ. TreeJsonVisitor για το UI)
+  προστίθεται χωρίς αλλαγή στις κλάσεις του δέντρου (OCP).
+end note
+
+@enduml

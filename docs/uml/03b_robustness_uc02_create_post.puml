@@ -1,0 +1,60 @@
+@startuml Robustness_UC02
+title Διάγραμμα Ευρωστίας (ICONIX Robustness) — UC-02: Δημοσίευση Νέου Post
+
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam nodesep 28
+skinparam ranksep 42
+skinparam actor {
+  BackgroundColor #F5F5F5
+  BorderColor #2C3E50
+}
+skinparam boundary {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+}
+skinparam control {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam entity {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+
+actor "Συνδεδεμένος\nΧρήστης" as User
+
+boundary "Φόρμα Νέου Post\n(POST /posts)" as B_Form
+boundary "Σελίδα Προβολής Post\n(GET /posts/<id>)" as B_PostPage
+boundary "Μήνυμα Σφάλματος\n(401 / 422)" as B_Err
+
+control "Έλεγχος Συνεδρίας\n(me())" as C_Auth
+control "PostService\n(create)" as C_PostSvc
+control "Έλεγχος Φύλλου Δέντρου\n(_leaves)" as C_Tree
+control "Επικύρωση Πεδίου\n(Post.~__post_init~__)" as C_Val
+
+entity "Συνεδρία\n(Session)" as E_Session
+entity "CategoryGroup /\nCategory (Composite)" as E_Tree
+entity "Post\n(PostRepository)" as E_Post
+
+User --> B_Form : υποβολή τίτλου,\nκειμένου, κατηγορίας
+B_Form --> C_Auth : αίτημα POST /posts
+C_Auth --> E_Session : ανάγνωση user_id
+C_Auth --> B_Err : 401 (χωρίς σύνδεση)
+C_Auth --> C_PostSvc : create(author_id, ...)
+
+C_PostSvc --> C_Tree : έλεγχος φύλλου
+C_Tree --> E_Tree : leaves()
+C_Tree --> B_Err : 422 (μη φύλλο)
+
+C_PostSvc --> C_Val : έλεγχος ορίων\n(5–255 / 20–1000)
+C_Val --> B_Err : 422 (ValidationError)
+C_Val --> E_Post : δημιουργία Post
+C_PostSvc --> E_Post : add(post)
+
+C_PostSvc --> B_PostPage : 201 Created +\nLocation /posts/<id>
+B_PostPage --> User : προβολή νέου post
+
+@enduml

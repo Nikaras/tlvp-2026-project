@@ -1,0 +1,73 @@
+@startuml Robustness_UC01
+title Διάγραμμα Ευρωστίας (ICONIX Robustness) — UC-01: Σύνδεση μέσω GitHub OAuth 2.0
+
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam nodesep 26
+skinparam ranksep 38
+skinparam actor {
+  BackgroundColor #F5F5F5
+  BorderColor #2C3E50
+}
+skinparam boundary {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+}
+skinparam control {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam entity {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+
+actor "Επισκέπτης" as Guest
+actor "GitHub IdP" as GitHub
+
+boundary "Σελίδα Σύνδεσης\n(GET /auth/github)" as B_Login
+boundary "OAuth Callback\n(/auth/github/callback)" as B_Callback
+boundary "Αρχική Σελίδα\n(GET /)" as B_Home
+boundary "Μήνυμα Σφάλματος\n(401 / 403 / 404)" as B_Err
+boundary "GitHub OAuth API\n(HttpGitHubOAuthExchanger)" as B_TokenAPI
+boundary "GitHub User API\n(HttpGitHubClient)" as B_UserAPI
+
+control "Έναρξη OAuth &\nΔημιουργία State" as C_Start
+control "Έλεγχος State &\nΑνταλλαγή Code" as C_Callback
+control "AuthService\n(login_external)" as C_Auth
+control "GitHubAdapter\n(IdentityProvider)" as C_Adapter
+
+entity "Συνεδρία\n(Session)" as E_Session
+entity "ExternalIdentity" as E_ExtId
+entity "User\n(UserRepository)" as E_User
+
+' ---- Έναρξη ροής OAuth ----
+Guest --> B_Login : επιλέγει GitHub
+B_Login --> C_Start : GET /auth/github
+C_Start --> E_Session : αποθήκευση\noauth_state
+C_Start --> B_Err : 404 (μη ρυθμισμένο)
+
+' ---- Επιστροφή από GitHub Callback ----
+Guest --> B_Callback : επιστροφή με\ncode & state
+B_Callback --> C_Callback : επικύρωση
+C_Callback --> E_Session : έλεγχος state &\nορισμός user_id
+C_Callback --> B_Err : 401 (λάθος state/code)
+C_Callback --> B_TokenAPI : exchange(code)
+B_TokenAPI --> GitHub : POST /access_token
+
+' ---- Αυθεντικοποίηση & Adapter ----
+C_Callback --> C_Auth : login_external("github", token)
+C_Auth --> C_Adapter : identify(token)
+C_Adapter --> B_UserAPI : get_user(token)
+B_UserAPI --> GitHub : GET /user,\n/user/emails
+C_Adapter --> E_ExtId : δημιουργία\nExternalIdentity
+C_Adapter --> B_Err : 403 (χωρίς email)
+C_Auth --> E_User : by_email() / add()
+
+' ---- Ολοκλήρωση ----
+C_Callback --> B_Home : redirect (/)
+B_Home --> Guest : συνδεδεμένη σελίδα
+
+@enduml

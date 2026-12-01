@@ -1,0 +1,91 @@
+@startuml Pattern_FactoryMethod
+title Πρότυπο Σχεδίασης: Factory Method — Συνομιλίες & Μηνύματα (collab/domain.py)
+
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #E8F5E9
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+abstract class Conversation <<Creator>> {
+  + id: int
+  + member_ids: list[int]
+  + messages: list[Message]
+  + created_at: datetime
+  + post(author_id: int, text: str): Message
+  + mark_seen(user_id: int): None
+  + unseen_count(user_id: int): int
+  # {abstract} _create_message(author_id: int, text: str): Message
+  + {abstract} restore_message(author_id, text, created_at, seen, readers): Message
+}
+
+class PrivateConversation <<ConcreteCreator>> {
+  + kind = "private"
+  + page_size = 10
+  # _create_message(author_id, text): PrivateMessage
+  + restore_message(...): PrivateMessage
+  + extended_with(user_id, new_id): GroupConversation
+}
+
+class GroupConversation <<ConcreteCreator>> {
+  + name: str
+  + kind = "group"
+  + page_size = 15
+  # _create_message(author_id, text): GroupMessage
+  + restore_message(...): GroupMessage
+  + extended_with(user_id, new_id): GroupConversation
+}
+
+abstract class Message <<Product>> {
+  + author_id: int
+  + text: str
+  + created_at: datetime
+  + {abstract} seen_by(user_id: int): bool
+  + {abstract} mark_seen(user_id: int): None
+  + {abstract} persistence_state(): tuple[bool, list[int]]
+}
+
+class PrivateMessage <<ConcreteProduct>> {
+  + seen: bool = False
+  + seen_by(user_id: int): bool
+  + mark_seen(user_id: int): None
+  + persistence_state(): tuple[bool, list[int]]
+}
+
+class GroupMessage <<ConcreteProduct>> {
+  + readers: set[int]
+  + seen_by(user_id: int): bool
+  + mark_seen(user_id: int): None
+  + persistence_state(): tuple[bool, list[int]]
+}
+
+Conversation <|-- PrivateConversation
+Conversation <|-- GroupConversation
+Message <|-- PrivateMessage
+Message <|-- GroupMessage
+
+Conversation "1" *-- "0..*" Message : messages
+PrivateConversation ..> PrivateMessage : <<creates>>
+GroupConversation ..> GroupMessage : <<creates>>
+
+note left of Conversation
+  Template / Κοινή λογική στην post():
+  1. Ελέγχει αν ο author_id είναι μέλος
+  2. Ελέγχει ότι το κείμενο δεν είναι κενό
+  3. Καλεί _create_message() (Factory Method)
+  4. Προσθέτει το μήνυμα στα messages
+  Χωρίς κανέναν έλεγχο if / isinstance.
+end note
+
+@enduml

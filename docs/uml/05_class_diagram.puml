@@ -1,0 +1,315 @@
+@startuml MasterClassDiagram
+title Τελικό Διάγραμμα Κλάσεων (Class Diagram) — Collab Portal (portal/collab)
+
+set namespaceSeparator none
+top to bottom direction
+skinparam dpi 115
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 22
+skinparam ranksep 34
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #ECF0F1
+}
+
+package "collab/web.py (HTTP & Composition Root)" #F8F9FA {
+  class Services <<frozen>> {
+    + auth: AuthService
+    + posts: PostService
+    + contacts: ContactService
+    + conversations: ConversationService
+    + inbox: Inbox
+    + streams: LiveStreams
+  }
+}
+
+package "collab/services.py (Application Services — SRP & DI)" #FFF8E1 {
+  class AuthService {
+    + signup(name, email, password): User
+    + login(email, password): User
+    + login_external(provider, token): User
+    + user(user_id): User
+  }
+
+  class PostService {
+    + create(author_id, category, title, content): Post
+    + get(post_id): Post
+    + search(category, q, page): list[Post]
+    + home(): dict[str, list[Post]]
+    + stats(): dict[str, int]
+    + outline(): list[str]
+    + tree_json(): list[dict]
+  }
+
+  class ContactService {
+    + request(user_id, contact_id): Contact
+    + accept(user_id, requester_id): Contact
+    + remove(user_id, other_id): None
+    + for_user(user_id): list[Contact]
+    + are_contacts(a, b): bool
+  }
+
+  class ConversationService {
+    + private_between(a, b): Conversation?
+    + contact_author(user_id, post_id, text): Conversation
+    + send(user_id, conversation_id, text): Message
+    + open(user_id, conversation_id): Conversation
+    + peek(user_id, conversation_id): Conversation
+    + for_user(user_id): list[Conversation]
+    + add_member(user_id, conv_id, contact_id): Conversation
+  }
+}
+
+package "collab/identity.py (Adapter & OAuth 2.0)" #EDE7F6 {
+  class ExternalIdentity <<frozen>> {
+    + provider: str
+    + subject: str
+    + email: str
+    + name: str
+  }
+  interface IdentityProvider <<Protocol>> {
+    + identify(token): ExternalIdentity
+  }
+  interface GitHubClient <<Protocol>> {
+    + get_user(token): dict
+  }
+  interface GoogleClient <<Protocol>> {
+    + userinfo(token): dict
+  }
+  interface OAuthTokenExchanger <<Protocol>> {
+    + exchange(code, redirect_uri): str
+  }
+  class GitHubAdapter
+  class GoogleAdapter
+  class HttpGitHubClient
+  class HttpGitHubOAuthExchanger
+  hide GitHubAdapter members
+  hide GoogleAdapter members
+  hide HttpGitHubClient members
+  hide HttpGitHubOAuthExchanger members
+
+  IdentityProvider <|.. GitHubAdapter
+  IdentityProvider <|.. GoogleAdapter
+  GitHubAdapter --> GitHubClient
+  GoogleAdapter --> GoogleClient
+  GitHubClient <|.. HttpGitHubClient
+  OAuthTokenExchanger <|.. HttpGitHubOAuthExchanger
+  IdentityProvider ..> ExternalIdentity
+}
+
+package "collab/repositories.py & postgres_repositories.py (Repository — DIP, ISP, LSP)" #F3E5F5 {
+  interface UserRepository <<Protocol>> {
+    + add(user): User
+    + get(user_id): User?
+    + by_email(email): User?
+  }
+  interface PostRepository <<Protocol>> {
+    + add(post): Post
+    + get(post_id): Post?
+    + search(categories, q, limit, offset): list[Post]
+    + count_by_category(): dict
+  }
+  interface ContactRepository <<Protocol>> {
+    + save(contact): None
+    + remove(contact): None
+    + between(a, b): Contact?
+    + for_user(user_id): list[Contact]
+  }
+  interface ConversationRepository <<Protocol>> {
+    + next_id(): int
+    + save(conversation): None
+    + get(conversation_id): Conversation?
+    + for_user(user_id): list[Conversation]
+  }
+  class "InMemory* / Sqlite* / Postgres*\nRepositories (12 υλοποιήσεις)" as RepoImpls
+  hide RepoImpls members
+
+  UserRepository <|.. RepoImpls
+  PostRepository <|.. RepoImpls
+  ContactRepository <|.. RepoImpls
+  ConversationRepository <|.. RepoImpls
+}
+
+package "collab/events.py (Observer)" #FCE4EC {
+  class Notification <<frozen>> {
+    + user_id: int
+    + kind: str
+    + data: dict
+  }
+  interface Observer <<Protocol>> {
+    + update(notification): None
+  }
+  class NotificationCenter {
+    + attach(observer): None
+    + detach(observer): None
+    + notify(notification): None
+  }
+  class Inbox {
+    + update(notification): None
+    + take(user_id): list[Notification]
+  }
+  class LiveStreams {
+    + open(user_id): Queue
+    + close(user_id, queue): None
+    + update(notification): None
+  }
+
+  NotificationCenter o-- "0..*" Observer
+  Observer <|.. Inbox
+  Observer <|.. LiveStreams
+  NotificationCenter ..> Notification
+}
+
+package "collab/domain.py (Domain Entities & Factory Method)" #E8F5E9 {
+  class User {
+    + id: int
+    + name: str
+    + email: str
+    + password_hash: str
+  }
+  class Post {
+    + id: int
+    + author_id: int
+    + category: str
+    + title: str
+    + content: str
+    + created_at: datetime
+  }
+  class Contact {
+    + user_id: int
+    + contact_id: int
+    + accepted: bool
+    + other(user_id): int
+  }
+
+  abstract class Conversation {
+    + id: int
+    + member_ids: list[int]
+    + messages: list[Message]
+    + created_at: datetime
+    + {abstract} kind: str
+    + {abstract} title: str
+    + {abstract} page_size: int
+    + post(author_id, text): Message
+    + recipients(author_id): list[int]
+    + unseen_count(user_id): int
+    + mark_seen(user_id): None
+    + message_slice(limit, before): tuple
+    + {abstract} is_between(a, b): bool
+    + {abstract} extended_with(user_id, new_id): Conversation
+    + {abstract} other_member_id(viewer_id): int?
+    + {abstract} display_title(viewer_id, names): str
+    # {abstract} _create_message(author_id, text): Message
+    + {abstract} restore_message(...): Message
+  }
+  class PrivateConversation {
+    + kind = "private"
+    + page_size = 10
+  }
+  class GroupConversation {
+    + name: str
+    + kind = "group"
+    + page_size = 15
+  }
+
+  abstract class Message {
+    + author_id: int
+    + text: str
+    + created_at: datetime
+    + {abstract} seen_by(user_id): bool
+    + {abstract} mark_seen(user_id): None
+    + {abstract} persistence_state(): tuple
+  }
+  class PrivateMessage {
+    + seen: bool
+  }
+  class GroupMessage {
+    + readers: set[int]
+  }
+
+  Conversation <|-- PrivateConversation
+  Conversation <|-- GroupConversation
+  Message <|-- PrivateMessage
+  Message <|-- GroupMessage
+  Conversation "1" *-- "0..*" Message
+  PrivateConversation ..> PrivateMessage : creates
+  GroupConversation ..> GroupMessage : creates
+}
+
+package "collab/categories.py (Composite & Visitor)" #E3F2FD {
+  abstract class CategoryComponent {
+    + name: str
+    + parent: CategoryGroup?
+    + path: str
+    + {abstract} leaves(): Iterator[Category]
+    + {abstract} find(path): CategoryComponent?
+    + {abstract} accept(visitor): None
+  }
+  class Category
+  class CategoryGroup {
+    + children: list[CategoryComponent]
+    + add(child): None
+  }
+  hide Category members
+
+  abstract class CategoryVisitor {
+    + {abstract} visit_category(category): None
+    + {abstract} visit_group(group): None
+  }
+  class PostCountVisitor {
+    + totals: dict[str, int]
+  }
+  class OutlineVisitor {
+    + lines: list[str]
+  }
+  class TreeJsonVisitor {
+    + nodes: list[dict]
+  }
+
+  CategoryComponent <|-- Category
+  CategoryComponent <|-- CategoryGroup
+  CategoryComponent "0..*" <--o "0..1" CategoryGroup : children
+  CategoryVisitor <|-- PostCountVisitor
+  CategoryVisitor <|-- OutlineVisitor
+  CategoryVisitor <|-- TreeJsonVisitor
+  CategoryComponent ..> CategoryVisitor : accept()
+}
+
+' ---- Σχέσεις Composition Root -> Services ----
+Services *-- AuthService
+Services *-- PostService
+Services *-- ContactService
+Services *-- ConversationService
+Services --> Inbox
+Services --> LiveStreams
+
+' ---- Σχέσεις Services -> Protocols / Infrastructure ----
+AuthService --> UserRepository
+AuthService --> IdentityProvider
+PostService --> PostRepository
+PostService --> CategoryGroup
+PostService ..> CategoryVisitor
+ContactService --> ContactRepository
+ContactService --> UserRepository
+ContactService --> NotificationCenter
+ConversationService --> ConversationRepository
+ConversationService --> PostService
+ConversationService --> ContactService
+ConversationService --> NotificationCenter
+
+' ---- Σχέσεις Repositories -> Domain Entities ----
+UserRepository ..> User
+PostRepository ..> Post
+ContactRepository ..> Contact
+ConversationRepository ..> Conversation
+
+' ---- Στοίχιση επιπέδων (αποφυγή υπερβολικού πλάτους) ----
+RepoImpls -[hidden]down- Conversation
+Inbox -[hidden]down- CategoryComponent
+
+@enduml

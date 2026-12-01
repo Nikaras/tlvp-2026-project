@@ -1,0 +1,64 @@
+@startuml Pattern_Composite
+title Πρότυπο Σχεδίασης: Composite — Δέντρο Ενοτήτων & Κατηγοριών (collab/categories.py)
+
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam groupInheritance 2
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #E3F2FD
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+class PostService <<Client>> {
+  - _tree: CategoryGroup
+  - _leaves(path: str): set[str]
+  + search(category: str, q: str, page: int): list[Post]
+  + home(): dict[str, list[Post]]
+}
+
+abstract class CategoryComponent <<Component>> {
+  + name: str
+  + parent: CategoryGroup?
+  + path: str
+  + {abstract} leaves(): Iterator[Category]
+  + {abstract} find(path: str): CategoryComponent?
+  + {abstract} accept(visitor: CategoryVisitor): None
+}
+
+class Category <<Leaf>> {
+  + leaves(): Iterator[Category]
+  + find(path: str): CategoryComponent?
+  + accept(visitor: CategoryVisitor): None
+}
+
+class CategoryGroup <<Composite>> {
+  + children: list[CategoryComponent]
+  + add(child: CategoryComponent): None
+  + leaves(): Iterator[Category]
+  + find(path: str): CategoryComponent?
+  + accept(visitor: CategoryVisitor): None
+}
+
+PostService --> CategoryComponent : find(path) / leaves()
+CategoryComponent <|-- Category
+CategoryComponent <|-- CategoryGroup
+CategoryGroup "0..1" o-up-> "0..*" CategoryComponent : children / parent
+
+note right of PostService
+  Ενιαία διαχείριση χωρίς διάκριση φύλλου/ομάδας:
+  • category="study" -> όλα τα φύλλα της ενότητας
+  • category="study/computing" -> υποκατηγορίες
+  • category="study/computing/databases" -> 1 φύλλο
+end note
+
+@enduml

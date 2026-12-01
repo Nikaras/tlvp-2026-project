@@ -1,0 +1,63 @@
+@startuml Robustness_UC03
+title Διάγραμμα Ευρωστίας (ICONIX Robustness) — UC-03: Αποστολή Μηνύματος με Άμεση Ενημέρωση (SSE)
+
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam nodesep 26
+skinparam ranksep 38
+skinparam actor {
+  BackgroundColor #F5F5F5
+  BorderColor #2C3E50
+}
+skinparam boundary {
+  BackgroundColor #E3F2FD
+  BorderColor #1565C0
+}
+skinparam control {
+  BackgroundColor #FFF3E0
+  BorderColor #E65100
+}
+skinparam entity {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+
+actor "Αποστολέας" as Sender
+actor "Παραλήπτης" as Recipient
+
+boundary "Παράθυρο Συνομιλίας /\nMessenger\n(POST /conversations/<id>/messages)" as B_Chat
+boundary "Μήνυμα Σφάλματος\n(401 / 403 / 404 / 422)" as B_Err
+boundary "Ροή SSE & Μετρητές UI\n(GET /notifications/stream)" as B_SSE
+
+control "ConversationService\n(send)" as C_Send
+control "Δημιουργία Μηνύματος\n(post / _create_message)" as C_Factory
+control "NotificationCenter\n(notify)" as C_Center
+control "Inbox Observer\n(Pull)" as C_Inbox
+control "LiveStreams Observer\n(Push)" as C_Streams
+
+entity "Conversation\n(ConversationRepository)" as E_Conv
+entity "Message\n(Private / Group)" as E_Msg
+entity "Notification" as E_Notif
+
+Sender --> B_Chat : αποστολή κειμένου
+B_Chat --> C_Send : send(user_id, conv_id, text)
+C_Send --> E_Conv : get() / save() /\nrecipients()
+C_Send --> B_Err : 401 / 403 / 404 / 422
+
+C_Send --> C_Factory : conversation.post()
+C_Factory --> E_Msg : Factory Method\n(PrivateMessage / GroupMessage)
+
+C_Send --> C_Center : notify(notification)
+C_Center --> E_Notif : Notification("message")
+C_Center --> C_Inbox : update()
+C_Inbox --> E_Notif : αποθήκευση για pull
+
+C_Center --> C_Streams : update()
+C_Streams --> B_SSE : queue.put() ->\nevent: message
+B_SSE --> Recipient : εμφάνιση μηνύματος &\nενημέρωση μετρητών
+
+C_Send --> B_Chat : 201 Created
+
+@enduml

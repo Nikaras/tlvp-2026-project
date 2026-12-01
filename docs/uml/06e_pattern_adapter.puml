@@ -1,0 +1,91 @@
+@startuml Pattern_Adapter
+title Πρότυπο Σχεδίασης: Adapter — Εξωτερικοί Πάροχοι Ταυτότητας OAuth 2.0 (collab/identity.py)
+
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #EDE7F6
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+class AuthService <<Client>> {
+  - _providers: Mapping[str, IdentityProvider]
+  + login_external(provider: str, token: str): User
+}
+
+interface IdentityProvider <<Target / Protocol>> {
+  + identify(token: str): ExternalIdentity
+}
+
+class ExternalIdentity <<Common DTO>> {
+  + provider: str
+  + subject: str
+  + email: str
+  + name: str
+}
+
+class GitHubAdapter <<Adapter>> {
+  - _client: GitHubClient
+  + identify(token: str): ExternalIdentity
+}
+
+class GoogleAdapter <<Adapter>> {
+  - _client: GoogleClient
+  + identify(token: str): ExternalIdentity
+}
+
+interface GitHubClient <<Adaptee / Protocol>> {
+  + get_user(token: str): dict[str, Any]
+}
+
+interface GoogleClient <<Adaptee / Protocol>> {
+  + userinfo(token: str): dict[str, Any]
+}
+
+class HttpGitHubClient <<ConcreteAdaptee>> {
+  - _timeout: float
+  + get_user(token: str): dict[str, Any]
+}
+
+interface OAuthTokenExchanger <<Protocol>> {
+  + exchange(code: str, redirect_uri: str): str
+}
+
+class HttpGitHubOAuthExchanger {
+  - _client_id: str
+  - _client_secret: str
+  + exchange(code: str, redirect_uri: str): str
+}
+
+AuthService --> IdentityProvider : identify(token)
+IdentityProvider ..> ExternalIdentity : returns
+
+IdentityProvider <|.. GitHubAdapter
+IdentityProvider <|.. GoogleAdapter
+
+GitHubAdapter --> GitHubClient : _client.get_user()
+GoogleAdapter --> GoogleClient : _client.userinfo()
+GitHubClient <|.. HttpGitHubClient
+OAuthTokenExchanger <|.. HttpGitHubOAuthExchanger
+
+note bottom of GitHubAdapter
+  Μεταφράζει {"id", "login", "name", "email"}
+  (και /user/emails) σε ExternalIdentity.
+end note
+
+note bottom of GoogleAdapter
+  Μεταφράζει {"sub", "email", "email_verified", "name"}
+  σε ExternalIdentity.
+end note
+
+@enduml

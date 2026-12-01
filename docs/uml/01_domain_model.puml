@@ -1,0 +1,127 @@
+@startuml DomainModel
+title Μοντέλο Πεδίου (ICONIX Domain Model) — Collab Portal
+
+skinparam dpi 200
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam nodesep 55
+skinparam ranksep 65
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #ECF0F1
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+hide methods
+
+class User {
+  name
+  email
+  passwordHash
+}
+
+class Notification {
+  kind
+  data
+}
+
+abstract class CategoryComponent {
+  name
+  path
+}
+
+class CategoryGroup {
+}
+
+class Category {
+}
+
+class Post {
+  title
+  content
+  createdAt
+}
+
+class Contact {
+  accepted
+}
+
+abstract class Conversation {
+  createdAt
+}
+
+class PrivateConversation {
+}
+
+class GroupConversation {
+  name
+}
+
+abstract class Message {
+  text
+  createdAt
+}
+
+class PrivateMessage {
+  seen
+}
+
+class GroupMessage {
+  readers
+}
+
+' ---- Διάταξη επιπέδων ----
+User "1" -right-- "0..*" Notification : ειδοποιείται με >
+
+User "1" -down- "0..*" Post : δημοσιεύει >
+User "1" -down- "0..*" Contact : αποστέλλει >
+User "1" -down- "0..*" Contact : λαμβάνει >
+User "2..*" -down- "0..*" Conversation : συμμετέχει σε >
+User "1" -down- "0..*" Message : συντάσσει >
+
+CategoryComponent <|-down- CategoryGroup
+CategoryComponent <|-down- Category
+CategoryGroup "0..1" o-up- "0..*" CategoryComponent : περιέχει >
+
+Post "0..*" -down- "1" Category : ταξινομείται σε >
+
+Conversation "1" *-right-- "0..*" Message : περιλαμβάνει >
+Conversation <|-down- PrivateConversation
+Conversation <|-down- GroupConversation
+
+Message <|-down- PrivateMessage
+Message <|-down- GroupMessage
+
+' ---- Κανόνες πεδίου ----
+note bottom of Post
+  Κανόνες πεδίου:
+  • τίτλος: 5–255 χαρακτήρες
+  • περιεχόμενο: 20–1000 χαρακτήρες
+  • ανήκει μόνο σε φύλλο (Category)
+end note
+
+note bottom of Contact
+  Μοναδική εγγραφή ανά ζεύγος
+  χρηστών (ανεξαρτήτως φοράς).
+  accepted = false μέχρι αποδοχής.
+end note
+
+note bottom of PrivateConversation
+  Ακριβώς 2 διακριτά μέλη.
+  Μοναδική ανά ζεύγος χρηστών.
+  Περιέχει PrivateMessage (σελίδα 10).
+end note
+
+note bottom of GroupConversation
+  Πολλαπλά μέλη (επεκτάσιμη).
+  Περιέχει GroupMessage (σελίδα 15).
+end note
+
+@enduml

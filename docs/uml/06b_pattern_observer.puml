@@ -1,0 +1,75 @@
+@startuml Pattern_Observer
+title Πρότυπο Σχεδίασης: Observer — Ειδοποιήσεις Pull & Push SSE (collab/events.py)
+
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+  ArrowColor #2C3E50
+  HeaderBackgroundColor #FCE4EC
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #FBC02D
+}
+
+class "ConversationService /\nContactService" as Client <<Client>> {
+  + send(...): Message
+  + request(...): Contact
+  + accept(...): Contact
+}
+
+class NotificationCenter <<Subject>> {
+  - _observers: list[Observer]
+  + attach(observer: Observer): None
+  + detach(observer: Observer): None
+  + notify(notification: Notification): None
+}
+
+interface Observer <<Observer / Protocol>> {
+  + update(notification: Notification): None
+}
+
+class Inbox <<ConcreteObserver (Pull)>> {
+  - _items: defaultdict[int, list[Notification]]
+  + update(notification: Notification): None
+  + take(user_id: int): list[Notification]
+}
+
+class LiveStreams <<ConcreteObserver (Push SSE)>> {
+  - _queues: defaultdict[int, list[Queue[Notification]]]
+  + open(user_id: int): Queue[Notification]
+  + close(user_id: int, queue: Queue): None
+  + update(notification: Notification): None
+}
+
+class Notification <<Event Payload>> {
+  + user_id: int
+  + kind: str
+  + data: dict[str, Any]
+}
+
+Client --> NotificationCenter : notify(notification)
+NotificationCenter o-right- "0..*" Observer : _observers
+NotificationCenter ..> Notification : dispatches
+Observer <|.. Inbox
+Observer <|.. LiveStreams
+Observer ..> Notification : receives
+
+note bottom of NotificationCenter
+  Η notify() διατρέχει αντίγραφο της λίστας
+  list(self._observers), επιτρέποντας ασφαλές
+  detach() κατά τη διάρκεια της update().
+end note
+
+note bottom of LiveStreams
+  Κάθε ανοιχτή σύνδεση GET /notifications/stream
+  διατηρεί Queue[Notification] για push εκπομπή SSE.
+end note
+
+@enduml
