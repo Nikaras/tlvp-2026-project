@@ -49,7 +49,7 @@ from .repositories import (
 from .services import AuthService, ContactService, ConversationService, PostService
 from .settings import Settings, get_settings
 from .ui import register_ui, wants_html
-# Claude: import settings   # UI-HOOK 1
+# import settings   # UI-HOOK 1
 
 
 @dataclass(frozen=True)
